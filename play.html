@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Breakbeat</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at top,#362451,transparent 72%),#100f20;color:#fff9e9;font:16px Arial,sans-serif;min-height:100dvh;text-align:center}
+
+body:before{content:'';position:fixed;inset:0;background:radial-gradient(#c6adff23 1px,transparent 1.4px) 0 0/22px 22px;pointer-events:none}
+
+main{max-width:460px;margin:auto;padding:clamp(22px,6vh,70px) 18px 32px;position:relative}
+
+header,.row,.tabs,.modes{display:flex;align-items:center;justify-content:space-between;gap:10px}
+
+header,label,small,.tag{font: bold 12px monospace;letter-spacing:1.5px;text-transform:uppercase}
+
+header{color:#e4d6ff}
+button,input{font:inherit;color:inherit;border:0;border-radius:13px;padding:15px;min-height:48px;width:100%;font-weight:bold;background:#353149;touch-action:manipulation}
+
+button{cursor:pointer}
+button:active{transform:translateY(3px)}
+button:disabled{cursor:default}
+button:focus-visible,input:focus{outline:3px solid #ad91ff}
+
+.link{min-height:36px;background:none;width:auto;padding:5px;color:#d9c7ff;text-decoration:underline}
+
+h1{font:1000 italic clamp(44px,12vw,72px)/1 Arial,sans-serif;letter-spacing:-.085em;text-shadow:0 5px #7c49cb,0 8px #110e24;margin:6px 0 15px;transform:rotate(-3deg)}
+
+em,.lime{color:#c2fa66}
+p{color:#c7c0d9;line-height:1.45;margin:9px 0 20px}
+
+.box,dialog{border:2px solid #514568;background:#211e36;border-radius:24px;box-shadow:0 7px #0b0916;padding:22px;color:inherit}
+
+dialog{max-width:min(90%,410px);text-align:left}
+dialog::backdrop{background:#0a081bdd}
+
+.tabs{border-bottom:2px solid #423a59;margin-bottom:20px;gap:0}
+.tabs button{background:none;border-radius:0;color:#bcb3d0;border-bottom:3px solid transparent;margin-bottom:-2px}
+
+.tabs .on{color:#c2fa66;border-color:#c2fa66}
+
+label{display:block;text-align:left;color:#d1c6e8;margin:18px 0 9px}
+
+input{background:#16142a;border:1px solid #544967;font-weight:500}
+
+.modes button{border:2px solid transparent;text-align:left;padding:13px 10px}
+.modes .on{border-color:#b99afa;background:#47366b}
+
+.modes span{display:block;color:#ded5ed;font-size:12px;margin-top:6px;font-weight:400}
+
+.cta{margin-top:21px;background:#c2fa66;color:#1a1a28;box-shadow:0 5px #77a83f;font-size:18px}
+.cta:disabled{opacity:.52}
+
+#err{color:#ffa5ac;margin-top:15px;font-size:14px}
+
+svg{width:185px;margin-top:17px;filter:drop-shadow(0 5px #130e23)}
+
+h2{font-size:31px;letter-spacing:-1px;margin:15px 0}
+.tag{color:#ccaaff;margin-top:28px}
+
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px auto;max-width:min(350px,47vh)}
+
+.pad{aspect-ratio:1;background:var(--c);color:#17142d;font:900 24px monospace;box-shadow:inset 0 -7px #0003;opacity:.52;padding:0}
+
+.pad:enabled{opacity:.92}
+.pad.lit,.pad:enabled:active{opacity:1;background:white;box-shadow:0 0 22px var(--c);transform:scale(1.06)}
+
+.row{padding:12px 4px;border-bottom:1px solid #403952;text-align:left;overflow-wrap:anywhere}
+.row b{flex:1}
+
+strong{color:#c2fa66}
+#code{font:bold 38px monospace;letter-spacing:6px;color:#c2fa66;background:#16142a}
+
+progress{width:100%;accent-color:#c2fa66;height:10px}
+.ticks{letter-spacing:6px;font:bold 19px monospace;color:#e6d6ff}
+
+</style>
+<main><header><span>✦ Office Arcade</span><button class="link" onclick="rules.showModal()">How to play</button></header>
+<div id="screen"></div><div id="err" role="alert"></div></main>
+<dialog id="rules"><h2>How to play</h2><p>One person creates a room. Everyone else joins with the five-character code on their own phone.</p><p>Watch the numbered pads light up. Repeat the sequence in order within 14 seconds. Your last tap submits automatically.</p><p>Earn 100 per correct position and 200 extra for a perfect sequence. Incomplete rounds score zero.</p><p>Quick play lasts 5 rounds. In a tournament, the top four start fresh for 3 final rounds. Ties go to more perfect rounds, then earlier join order.</p><button onclick="rules.close()">Got it</button></dialog>
+<script>
+const $ = id => document.getElementById(id), screenEl = $('screen'), err = $('err');
+const token = sessionStorage.bbToken ||= Array.from(crypto.getRandomValues(new Uint8Array(18)), v => v.toString(16).padStart(2, '0')).join('');
+let room = sessionStorage.bbRoom || '', state, key = '', offset = 0, taps = [], busy = false, pending = false, mode = false;
+function home(join = false) {
+    screenEl.innerHTML = `<svg viewBox="0 0 180 72" aria-hidden="true"><path fill="#b395ff" d="M60 8h8v8h-8zm52 0h8v8h-8zM68 16h8v8h-8zm36 0h8v8h-8zM60 24h60v8h8v8h8v20h-8V48h-8v12H60V48h-8v12h-8V40h8v-8h8zM68 60h12v8H68zm32 0h12v8h-12z"/><path fill="#16132b" d="M72 34h8v12h-8zm28 0h8v12h-8zM84 48h12v5H84z"/><path fill="#c2fa66" d="M22 19h5v9h9v5h-9v9h-5v-9h-9v-5h9zm129 18h5v8h8v5h-8v8h-5v-8h-8v-5h8z"/><path fill="#ff85ad" d="M149 8h7v7h-7zM31 56h7v7h-7z"/></svg>
+ <h1>BREAK<em>BEAT</em></h1><p>Watch the pattern. Tap it back. Beat the team.</p>
+ <form class="box"><div class="tabs"><button type="button" class="${join ? '' : 'on'}" onclick="home()">Create room</button><button type="button" class="${join ? 'on' : ''}" onclick="home(true)">Join room</button></div>
+ <label for="nick">Your name</label><input id="nick" maxlength="18" required placeholder="Enter a nickname" autocomplete="off">
+ ${join ? '<label for="pin">Room code</label><input id="pin" required minlength="5" maxlength="5" placeholder="ABCDE" style="text-transform:uppercase">' : '<label>Game mode</label><div class="modes"><button type="button" onclick="choose(false)">⚡ Quick play<span>2–64 · 5 rounds</span></button><button type="button" onclick="choose(true)">🏆 Tournament<span>5–64 · Top 4 final</span></button></div>'}
+ <button class="cta">${join ? 'Join' : 'Create'} room &nbsp; →</button></form>`;
+    $('nick').value = sessionStorage.nick || '';
+    $('nick').oninput = e => sessionStorage.nick = e.target.value;
+    choose(mode);
+    document.querySelector('form').onsubmit = e => { e.preventDefault(); send(join ? 'join' : 'create', { name: $('nick').value, cup: mode, room: $('pin')?.value.trim().toUpperCase() }); };
+}
+function choose(cup) { mode = cup; document.querySelectorAll('.modes button').forEach((b, i) => b.classList.toggle('on', !!i === cup)); }
+function leave() { sessionStorage.removeItem('bbRoom'); location.reload(); }
+async function send(action = 'poll', extra = {}) {
+    if (busy) {
+        if (action !== 'poll')
+            setTimeout(() => send(action, extra), 100);
+        return;
+    }
+    busy = true;
+    try {
+        const start = Date.now();
+        const res = await fetch('/api/game', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room, token, action, ...extra }), signal: AbortSignal.timeout(6500) });
+        const data = await res.json();
+        if (data.error) {
+            if (action === 'poll' && /missing|again$/.test(data.error) && !data.error.includes('try')) {
+                room = '';
+                sessionStorage.removeItem('bbRoom');
+                home();
+            }
+            throw Error(data.error);
+        }
+        err.textContent = '';
+        room = sessionStorage.bbRoom = data.room;
+        offset = data.now - (Date.now() + start) / 2;
+        state = data;
+        render();
+    }
+    catch (e) {
+        err.textContent = e.message;
+        if (action === 'answer')
+            pending = false;
+    }
+    finally {
+        busy = false;
+    }
+}
+function render() {
+    const { stage, round, cup, players, host, length, seq } = state, me = players.find(p => p.me);
+    const next = [stage, round, me.done, players.length].join();
+    if (key === next)
+        return;
+    key = next;
+    taps = [];
+    pending = false;
+    const min = cup ? 5 : 2;
+    const heading = { lobby: 'Get ready', watch: 'Watch closely', play: !me.active ? 'Spectating' : me.done ? 'Answer saved' : 'Your turn', scores: 'Round scores', final: 'Final four', end: '🏆 Match winner' }[stage];
+    const board = players.map((p, i) => `<div class="row"><small>${i + 1}</small><b class="${p.me ? 'lime' : ''}">${safe(p.name)}${p.me ? ' (you)' : ''}</b>${stage === 'lobby' ? (p.host ? 'Host' : 'Ready') : !p.active ? 'Out · ' + p.qualifier : (stage === 'scores' ? '<small>+' + p.gain + '</small>' : '') + '<strong>' + p.score + '</strong>'}</div>`).join('');
+    screenEl.innerHTML = `<div class="tag">${cup ? 'Tournament' : 'Quick play'} · ${round ? 'Round ' + round + ' / ' + (cup ? 8 : 5) : 'Lobby'}</div><h2>${heading}</h2>
+ ${state.until ? '<progress id="timer"></progress><div id="clock"></div>' : ''}
+ ${stage === 'lobby' ? `<p>Share this room code with your team</p><button id="code" onclick="copyCode()">${room}</button><p id="hint">Tap to copy · ${players.length} joined · ${min} minimum</p>${host ? `<button class="cta" onclick="send('start')" ${players.length < min ? 'disabled' : ''}>Start game →</button>` : 'Waiting for the host…'}` : ''}
+ ${stage === 'end' ? '<h2 class="lime">' + safe(players[0].name) + '</h2>' : ''}
+ ${stage === 'final' ? '<p>Top four advance with fresh scores. Everyone else can watch.</p>' : ''}
+ ${['watch', 'play'].includes(stage) ? `<div class="grid">${Array.from({ length: 9 }, (_, i) => `<button class="pad" style="--c:${['#ff8fb7', '#ae9aff', '#8de9ff', '#ffcc71', '#befb69', '#ff9984', '#99baff', '#ff9fdb', '#79ebc4'][i]}" onclick="tap(${i})" ${stage === 'play' && me.active && !me.done ? '' : 'disabled'}>${i + 1}</button>`).join('')}</div><div id="ticks" class="ticks"></div><p>${me.active ? me.score + ' points' : 'Spectator'} · ${length} taps</p>` :
+        `<div class="box" style="margin-top:20px">${stage === 'scores' ? '<p>Pattern · ' + seq.map(i => i + 1).join(' ') + '</p>' : ''}${board}</div>`}
+ ${stage === 'end' && host ? '<button class="cta" onclick="send(&quot;reset&quot;)">Back to lobby</button>' : ''}
+ <button class="link" style="margin-top:20px" onclick="leave()">Exit to menu</button>`;
+    tick();
+}
+function safe(s) { const div = document.createElement('div'); div.textContent = s; return div.innerHTML; }
+async function copyCode() { try {
+    await navigator.clipboard.writeText(room);
+    $('hint').textContent = 'Copied!';
+}
+catch {
+    $('hint').textContent = 'Share code ' + room;
+} }
+function tap(i) {
+    if (taps.length >= state.length)
+        return;
+    taps.push(i);
+    if (taps.length === state.length)
+        document.querySelectorAll('.pad').forEach(b => b.disabled = true);
+}
+function tick() {
+    if (!state || !$('timer'))
+        return;
+    const { stage, until, length, seq, round } = state, left = Math.max(0, until - Date.now() - offset);
+    $('timer').max = ({ watch: 3000 + length * 720, play: 14000, scores: 5500, final: 6500 })[stage];
+    $('timer').value = left;
+    $('clock').textContent = Math.ceil(left / 1000) + 's';
+    if (stage === 'watch') {
+        const elapsed = length * 720 - left, i = Math.floor(elapsed / 720);
+        document.querySelectorAll('.pad').forEach((b, n) => b.classList.toggle('lit', seq[i] === n && elapsed % 720 < 535));
+        $('ticks').textContent = i < 0 ? 'Ready…' : Math.min(i + 1, length) + ' / ' + length;
+    }
+    if (stage === 'play') {
+        $('ticks').textContent = taps.map(i => i + 1).join('') + '·'.repeat(length - taps.length);
+        if (taps.length === length && !pending && left > 0 && !busy) {
+            pending = true;
+            send('answer', { round, taps });
+        }
+    }
+}
+async function poll() {
+    if (room && !busy)
+        await send();
+    const left = state?.until - Date.now() - offset;
+    setTimeout(poll, left > 0 ? Math.min(1800, left + 60) : state?.until ? 220 : 1550);
+}
+if (!room)
+    home();
+poll();
+setInterval(tick, 50);
+</script></html>
